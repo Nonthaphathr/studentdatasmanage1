@@ -290,6 +290,11 @@ table.data-tbl .gender-f{color:#be185d}
    ═══════════════════════════════════════════════════════════════ */
 .set-section{margin-bottom:1.5rem;padding-bottom:1.25rem;border-bottom:1px dashed var(--border)}
 .set-section:last-child{border-bottom:none;margin-bottom:0}
+.sid-grid{display:grid;grid-template-columns:1fr 1fr;gap:.8rem;margin-bottom:.8rem}
+.sid-card{border:1px solid var(--border);border-radius:var(--r-sm);padding:1rem;text-align:center}
+.sid-next{border:2px solid var(--primary)}
+.sid-no{font-family:'Kanit',sans-serif;font-size:2.2rem;font-weight:600;line-height:1.3;color:var(--primary);letter-spacing:.03em}
+@media(max-width:560px){.sid-grid{grid-template-columns:1fr}}
 .set-section h4{font-family:'Kanit',sans-serif;font-size:1.05rem;margin-bottom:.85rem;display:flex;align-items:center;gap:.45rem}
 .advisor-row{display:grid;grid-template-columns:1fr 1fr 140px auto;gap:.5rem;margin-bottom:.5rem;align-items:end}
 @media(max-width:680px){.advisor-row{grid-template-columns:1fr 1fr}.advisor-row .rm{grid-column:1/-1}}
@@ -2695,6 +2700,11 @@ window.deleteStudent = async function(classId, studentDocId){
       '<div id="stDriveTestResult" class="hint" style="margin-top:.4rem"></div>'+
       '</div>'+
 
+      '<div class="set-section"><h4>🔢 เลขประจำตัวนักเรียน</h4>'+
+      '<p class="muted">ดูว่าเลขล่าสุดเป็นของใคร และเลขถัดไปที่ใช้ได้คือเลขอะไร (ตรวจทุกชั้น ทุกปีการศึกษาในระบบ)</p>'+
+      '<button class="btn btn-primary" id="stCheckSid">🔢 เช็คเลขประจำตัว</button>'+
+      '</div>'+
+
       '<div class="set-section"><h4>🔄 การเลื่อนชั้นปีการศึกษา</h4>'+
       '<p class="muted">เลื่อนนักเรียนทั้งหมดไปยังปีการศึกษาถัดไป (ม.1→ม.2, ..., ม.6→จบการศึกษา)</p>'+
       '<button class="btn btn-warning" id="stPromote">🚀 เปิดเครื่องมือเลื่อนชั้น</button>'+
@@ -2774,8 +2784,8 @@ window.deleteStudent = async function(classId, studentDocId){
     (function(){
       var body = bd.querySelector('.modal-body');
       var secs = Array.prototype.slice.call(body.children).filter(function(e){ return e.classList.contains('set-section'); });
-      var groups = [['⚙️ ทั่วไป',[0,1]],['👥 นักเรียน',[2,3,4,8,9,10,11]],['📄 เอกสาร / ฟอร์ม',[5,6,7]],['💾 ระบบ',[12,13]]];
-      if(secs.length!==14) return; // โครงสร้างเปลี่ยน → ไม่จัดแท็บ (แสดงแบบเดิม)
+      var groups = [['⚙️ ทั่วไป',[0,1]],['👥 นักเรียน',[2,3,4,5,9,10,11,12]],['📄 เอกสาร / ฟอร์ม',[6,7,8]],['💾 ระบบ',[13,14]]];
+      if(secs.length!==15) return; // โครงสร้างเปลี่ยน → ไม่จัดแท็บ (แสดงแบบเดิม)
       var bar = document.createElement('div'); bar.className = 'tk-tabs';
       var panels = groups.map(function(g, gi){
         var pn = document.createElement('div'); pn.className = 'tk-tabpanel'; pn.style.display = gi===0 ? '' : 'none';
@@ -2790,6 +2800,7 @@ window.deleteStudent = async function(classId, studentDocId){
       body.insertBefore(bar, body.firstChild);
       panels.forEach(function(pn){ body.appendChild(pn); });
     })();
+    bd.querySelector('#stCheckSid').onclick = function(){ window.openCheckSidDialog(); };
     bd.querySelector('#stCutStudents').onclick = function(){ window.openCutStudentsDialog(); };
     bd.querySelector('#stTransferReport').onclick = function(){ window.openTransferReportDialog(); };
     bd.querySelector('#stClose').onclick = close;
@@ -8567,6 +8578,72 @@ table.data-tbl tr[data-st="ลาออก"] td:first-child{--stc:#ef4444}
     });
     return rows;
   }
+
+  // ═════════════════ เช็คเลขประจำตัวล่าสุด / เลขถัดไป (อ่านอย่างเดียว) ═════════════════
+  // rows: [{sid, name, room, year}] → เลขมากสุด, เลขถัดไป, เลขที่ไม่พบช่วงท้าย, เลขซ้ำ
+  window.analyzeSids = function(rows){
+    var by = {}, odd = [];
+    rows.forEach(function(r){
+      if(!r.sid) return;
+      if(!/^\d+$/.test(r.sid)){ odd.push(r); return; }
+      (by[Number(r.sid)] = by[Number(r.sid)] || []).push(r);
+    });
+    var nums = Object.keys(by).map(Number).sort(function(a,b){ return b-a; });
+    if(!nums.length) return null;
+    var newest = function(n){ return by[n].slice().sort(function(a,b){ return Number(b.year)-Number(a.year); })[0]; };
+    var norm = function(t){ return String(t||'').replace(/^(เด็กชาย|เด็กหญิง|ด\.ช\.|ด\.ญ\.|นางสาว|น\.ส\.|นาย)/,'').replace(/\s+/g,''); };
+    var top = newest(nums[0]), missing = [];
+    for(var n = nums[0]-1; n > nums[0]-50 && n > nums[nums.length-1]; n--) if(!by[n]) missing.push(n);
+    var pad = function(v){ return String(v).padStart(top.sid.length,'0'); };
+    return {
+      last: top, next: pad(nums[0]+1), recent: nums.slice(0,5).map(newest),
+      missing: missing.map(pad), odd: odd, jump: nums.length>1 && nums[0]-nums[1] > 20 ? pad(nums[1]) : '',
+      dup: nums.filter(function(v){ // เลขเดียวกันแต่คนละชื่อ หรือซ้ำในปีเดียวกัน
+        var a = by[v], names = {}, years = {}, twice = false;
+        a.forEach(function(x){ names[norm(x.name)] = 1; if(years[x.year]) twice = true; years[x.year] = 1; });
+        return twice || Object.keys(names).length > 1;
+      }).map(function(v){ return by[v]; })
+    };
+  };
+  window.openCheckSidDialog = function(){
+    var m = openModal('🔢 เช็คเลขประจำตัวนักเรียน', '<div id="sidOut"></div>',
+      '<button class="btn" id="sidRe">🔄 ตรวจใหม่</button><button class="btn" id="sidCa">ปิด</button>');
+    var out = m.q('#sidOut');
+    async function run(){
+      out.innerHTML = '<div class="muted">กำลังตรวจทุกชั้น...</div>';
+      try{
+        var fs = window.firestore, rooms = [];
+        if(!fs || !window.db) throw new Error('ฐานข้อมูลยังไม่พร้อม');
+        (await fs.getDocsFromServer(fs.collection(window.db,'classrooms'))).forEach(function(d){ rooms.push(Object.assign({id:d.id}, d.data())); });
+        // อ่านจากเซิร์ฟเวอร์ทุกครั้ง ถ้าอ่านไม่ครบให้แจ้ง ไม่เดาเลขจากข้อมูลเก่า
+        var lists = await Promise.all(rooms.map(async function(rm){
+          var snap = await fs.getDocsFromServer(fs.collection(window.db,'classrooms',rm.id,'students')), a = [];
+          snap.forEach(function(d){ var s = d.data(); a.push({sid:String(s.studentId||'').trim(), name:String(s.fullName||'').trim(), room:roomLabel(rm), year:rm.academicYear}); });
+          return a;
+        }));
+        var rows = [].concat.apply([], lists), r = window.analyzeSids(rows);
+        if(!r){ out.innerHTML = '<div class="tk-warn">ยังไม่มีเลขประจำตัวในระบบ</div>'; return; }
+        var who = function(x){ return $esc(x.name||'(ไม่มีชื่อ)')+' <span class="muted">'+$esc(x.room)+' ปี '+$esc(x.year)+'</span>'; };
+        out.innerHTML =
+          '<div class="sid-grid"><div class="sid-card"><div class="muted">เลขล่าสุดที่ใช้</div><div class="sid-no">'+$esc(r.last.sid)+'</div><div>'+who(r.last)+'</div></div>'+
+          '<div class="sid-card sid-next"><div class="muted">เลขถัดไปที่ว่าง</div><div class="sid-no">'+$esc(r.next)+'</div><button class="btn btn-primary" id="sidCp">📋 คัดลอกเลข</button></div></div>'+
+          (r.jump ? '<div class="tk-warn">เลขล่าสุดกระโดดจาก '+$esc(r.jump)+' มาก อาจพิมพ์ผิด กรุณาตรวจก่อนใช้เลขถัดไป</div>' : '')+
+          (r.dup.length ? '<div class="tk-warn"><b>เลขซ้ำ '+r.dup.length+' เลข</b>'+r.dup.map(function(a){ return '<div>'+$esc(a[0].sid)+': '+a.map(who).join(' / ')+'</div>'; }).join('')+'</div>' : '')+
+          (r.odd.length ? '<div class="tk-warn"><b>เลขที่ไม่ใช่ตัวเลขล้วน '+r.odd.length+' รายการ</b>'+r.odd.map(function(x){ return '<div>'+$esc(x.sid)+': '+who(x)+'</div>'; }).join('')+'</div>' : '')+
+          '<div class="tk-box"><table class="tk-tbl" style="margin:0"><thead><tr><th>เลข</th><th>5 เลขล่าสุด</th></tr></thead><tbody>'+
+          r.recent.map(function(x){ return '<tr><td>'+$esc(x.sid)+'</td><td style="text-align:left">'+who(x)+'</td></tr>'; }).join('')+'</tbody></table></div>'+
+          (r.missing.length ? '<p class="muted" style="margin-top:.7rem">เลขที่ไม่พบในระบบ (ช่วง 50 เลขท้าย): '+r.missing.map($esc).join(', ')+' อาจเคยเป็นของนักเรียนที่ออกไปแล้ว ไม่ควรนำมาใช้ซ้ำ</p>' : '')+
+          '<p class="muted" style="margin-top:.4rem">ตรวจจาก '+rows.length+' รายชื่อ ใน '+rooms.length+' ห้อง</p>';
+        m.q('#sidCp').onclick = async function(){
+          try{ await navigator.clipboard.writeText(r.next); window.showToast('คัดลอก '+r.next+' แล้ว','success'); }
+          catch(e){ window.showToast('คัดลอกไม่สำเร็จ','error'); }
+        };
+      }catch(e){
+        out.innerHTML = '<div class="tk-bad">อ่านข้อมูลไม่ครบ จึงยังบอกเลขถัดไปไม่ได้ กรุณาลองใหม่ ('+$esc(e.message)+')</div>';
+      }
+    }
+    m.q('#sidCa').onclick = m.close; m.q('#sidRe').onclick = run; run();
+  };
 
   window.openTransferReportDialog = function(){
     var rooms = [], rows = [];
